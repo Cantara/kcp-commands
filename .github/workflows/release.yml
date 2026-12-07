@@ -55,6 +55,9 @@ jobs:
           cd .. && npm install --no-save "js-yaml@4.1.0"
           cd cli && npm run bundle
           cp dist/kcp-user-cli.js ../../kcp-user-cli.js
+          # kcp render reads render-schema.json; the single-file bundle cannot carry it, so ship it
+          # as its own release asset (install.sh puts it in ~/.kcp/schema/).
+          cp ../schema/render-schema.json ../../render-schema.json
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
@@ -80,3 +83,4 @@ jobs:
             java/target/kcp-commands-daemon.jar
             typescript/dist/cli.js
             kcp-user-cli.js
+            render-schema.json
