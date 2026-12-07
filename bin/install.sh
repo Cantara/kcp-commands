@@ -176,6 +176,17 @@ else
   echo "  (KCP user CLI not available in this release — skipping)"
 fi
 
+# kcp render needs render-schema.json (kcp reads ~/.kcp/schema/ when it is not beside the bundle).
+if [ -f "$KCP_DIR/kcp-user-cli.js" ]; then
+  mkdir -p "$KCP_DIR/schema"
+  if curl -fsSL "$RELEASES_URL/render-schema.json" -o "$KCP_DIR/schema/render-schema.json" 2>/dev/null; then
+    echo "✓ kcp render schema downloaded"
+  else
+    echo "  (render schema not in this release — 'kcp render' needs: npm install -g @cantara.no/kcp)"
+    rmdir "$KCP_DIR/schema" 2>/dev/null || true
+  fi
+fi
+
 # Create ~/.local/bin/kcp wrapper so `kcp stats` works from any terminal
 if [ -f "$KCP_DIR/kcp-user-cli.js" ]; then
   # Install better-sqlite3 (used by kcp stats)
