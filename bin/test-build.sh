@@ -2,11 +2,20 @@
 # kcp-commands build + smoke test
 # Run from the repo root: ./bin/test-build.sh
 # Validates: Java daemon build, TypeScript CLI build, daemon startup, hook round-trip
+#
+# The test daemon runs on its own port (KCP_TEST_PORT, default 17734), so a kcp-commands daemon
+# you are using on 7734 keeps running. It used to pkill every kcp-commands daemon and take 7734.
 
 set -e
 
+case "${1:-}" in
+  -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  "") ;;
+  *) echo "usage: bin/test-build.sh   (no arguments; KCP_TEST_PORT sets the test daemon's port)" >&2; exit 2 ;;
+esac
+
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORT=7734
+PORT="${KCP_TEST_PORT:-17734}"
 DAEMON_PID=""
 PASS=0
 FAIL=0
@@ -61,15 +70,14 @@ cd "$REPO_DIR"
 echo ""
 echo "=== 3. Java daemon startup ==="
 
-# Kill any existing daemon on this port
-pkill -f "kcp-commands-daemon" 2>/dev/null || true
-sleep 0.2
-
 JAR="$REPO_DIR/java/target/kcp-commands-daemon.jar"
-if [ ! -f "$JAR" ]; then
+if curl -sf "http://localhost:$PORT/health" > /dev/null 2>&1; then
+  # Something already answers there; testing it would test the wrong daemon.
+  fail "port $PORT is already in use — set KCP_TEST_PORT to a free port"
+elif [ ! -f "$JAR" ]; then
   fail "JAR not found — skipping startup test"
 else
-  java --enable-native-access=ALL-UNNAMED -jar "$JAR" > /tmp/kcp-test-daemon.log 2>&1 &
+  java --enable-native-access=ALL-UNNAMED -jar "$JAR" --port "$PORT" > /tmp/kcp-test-daemon.log 2>&1 &
   DAEMON_PID=$!
 
   STARTED=0
@@ -92,9 +100,12 @@ fi
 echo ""
 echo "=== 4. Hook round-trip ==="
 
-if curl -sf "http://localhost:$PORT/health" > /dev/null 2>&1; then
-  # Test manifest hit (mvn should have a manifest)
-  RESPONSE=$(echo '{"tool":"Bash","command":"mvn help:describe"}' | \
+# Only against the daemon this script started: anything else on the port is not this build.
+if [ -n "$DAEMON_PID" ] && curl -sf "http://localhost:$PORT/health" > /dev/null 2>&1; then
+  # Test manifest hit (mvn should have a manifest). The input is Claude Code's PreToolUse shape:
+  # tool_name + tool_input.command. The old {"tool":…,"command":…} shape is answered 204, so this
+  # check failed against every build.
+  RESPONSE=$(echo '{"tool_name":"Bash","tool_input":{"command":"mvn help:describe"}}' | \
     curl -sf -X POST "http://localhost:$PORT/hook" \
       -H "Content-Type: application/json" \
       --data-binary @- 2>/dev/null || echo "")
@@ -105,16 +116,17 @@ if curl -sf "http://localhost:$PORT/health" > /dev/null 2>&1; then
     fail "inject path: no additionalContext in response (got: ${RESPONSE:0:200})"
   fi
 
-  # Test suppression path (git should return 204)
-  HTTP_CODE=$(echo '{"tool":"Bash","command":"git status"}' | \
+  # Test suppression path: ssh is suppressed and has no filter, so 204. (git status, the old
+  # example, is suppressed but filtered: with the real input shape it gets the filter-only 200.)
+  HTTP_CODE=$(echo '{"tool_name":"Bash","tool_input":{"command":"ssh user@host ls"}}' | \
     curl -s -o /dev/null -w "%{http_code}" -X POST "http://localhost:$PORT/hook" \
       -H "Content-Type: application/json" \
       --data-binary @- 2>/dev/null || echo "000")
 
   if [ "$HTTP_CODE" = "204" ]; then
-    ok "suppress path: git → 204 (suppressed, no tokens spent)"
+    ok "suppress path: ssh → 204 (suppressed, no tokens spent)"
   else
-    fail "suppress path: git → $HTTP_CODE (expected 204)"
+    fail "suppress path: ssh → $HTTP_CODE (expected 204)"
   fi
 else
   fail "daemon not running — skipping round-trip tests"
@@ -127,7 +139,7 @@ echo "=== 5. Node.js CLI ==="
 
 CLI="$REPO_DIR/typescript/dist/cli.js"
 if [ -f "$CLI" ]; then
-  NODE_RESPONSE=$(echo '{"tool":"Bash","command":"mvn help:describe"}' | \
+  NODE_RESPONSE=$(echo '{"tool_name":"Bash","tool_input":{"command":"mvn help:describe"}}' | \
     node "$CLI" 2>/dev/null || echo "")
   if echo "$NODE_RESPONSE" | grep -q "additionalContext\|{}"; then
     ok "Node.js CLI responds to hook input"
