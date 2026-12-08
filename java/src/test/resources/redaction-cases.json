@@ -1,0 +1,18 @@
+[
+  {"why": "Varde token in an env assignment", "in": "VARDE_TOKEN=vrd_abcdefgh12345678 varde call x", "out": "VARDE_TOKEN=[REDACTED] varde call x"},
+  {"why": "a *_FILE name holds a path, not the secret", "in": "VARDE_TOKEN_FILE=~/.config/varde/token varde call x", "out": "VARDE_TOKEN_FILE=~/.config/varde/token varde call x"},
+  {"why": "*_PATH, *_DIR and *_URL too", "in": "export API_KEY_PATH=/etc/k SECRET_DIR=/s TOKEN_URL=https://x/t", "out": "export API_KEY_PATH=/etc/k SECRET_DIR=/s TOKEN_URL=https://x/t"},
+  {"why": "a token printed once, by prefix", "in": "Token (shown once): vrd_zzzzzzzzzzzzzzzz", "out": "Token (shown once): vrd_[REDACTED]"},
+  {"why": "GitHub fine-grained and classic tokens", "in": "gh auth login --with-token <<< github_pat_11ABCDEFG0abcdefghijkl; echo ghp_abcdefghijklmnopqrstuvwxyz0123456789", "out": "gh auth login --with-token <<< github_pat_[REDACTED]; echo ghp_[REDACTED]"},
+  {"why": "Anthropic key", "in": "curl -H 'x-api-key: sk-ant-api03-abcdefghijklmnop' https://api.anthropic.com", "out": "curl -H 'x-api-key: sk-ant-[REDACTED]' https://api.anthropic.com"},
+  {"why": "Slack and GitLab tokens", "in": "xoxb-1234567890-abcdefghij glpat-abcdefghijklmnopqrst", "out": "xoxb-[REDACTED] glpat-[REDACTED]"},
+  {"why": "AWS access key id", "in": "aws configure set aws_access_key_id AKIAIOSFODNN7EXAMPLE", "out": "aws configure set aws_access_key_id AKIA[REDACTED]"},
+  {"why": "a bearer header", "in": "curl -H \"Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdef\" https://x", "out": "curl -H \"Authorization: Bearer [REDACTED]\" https://x"},
+  {"why": "a password in a URL", "in": "git clone https://steinar:hunter2secret@example.com/r.git", "out": "git clone https://steinar:[REDACTED]@example.com/r.git"},
+  {"why": "a quoted secret value", "in": "DB_PASSWORD=\"correct horse battery\" ./run", "out": "DB_PASSWORD=[REDACTED] ./run"},
+  {"why": "a flag and a colon form", "in": "mysql --password=hunter22 -u root; echo 'password: hunter22'", "out": "mysql --password=[REDACTED] -u root; echo 'password: [REDACTED]'"},
+  {"why": "a private key, also when it is cut off", "in": "cat key\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\ndone", "out": "cat key\n[REDACTED private key]\ndone"},
+  {"why": "a private key with no END line", "in": "-----BEGIN RSA PRIVATE KEY-----\nMIIEow", "out": "[REDACTED private key]"},
+  {"why": "ordinary commands are left alone", "in": "git log --oneline -5 && mvn -q test -Dtoken.count=3", "out": "git log --oneline -5 && mvn -q test -Dtoken.count=3"},
+  {"why": "a short prefix-like word is not a token", "in": "echo ghp_ and vrd_x", "out": "echo ghp_ and vrd_x"}
+]

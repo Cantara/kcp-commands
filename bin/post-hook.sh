@@ -24,10 +24,29 @@ import json, sys, os, datetime, re
 
 debug_log = os.path.expanduser('~/.kcp/post-hook-debug.log')
 
+# Credential-shaped values are removed before anything is written (events.jsonl and the debug log).
+# The SAME rules as java/.../Redactor.java; both are tested against one fixture
+# (java/src/test/resources/redaction-cases.json), so a rule changed in one place only fails the build.
+_RULES = [
+    (re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\$)'), '[REDACTED private key]'),
+    (re.compile(r'\b(vrd_|github_pat_|gh[pousr]_|sk-ant-|xox[abprs]-|glpat-)[A-Za-z0-9_\-]{8,}'), r'\1[REDACTED]'),
+    (re.compile(r'\bAKIA[0-9A-Z]{16}\b'), 'AKIA[REDACTED]'),
+    (re.compile(r'(?i)(\bbearer\s+)[A-Za-z0-9._~+/=\-]{12,}'), r'\1[REDACTED]'),
+    (re.compile(r'(://[^/\s:@]+:)[^@\s/]+@'), r'\1[REDACTED]@'),
+    (re.compile(r'(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY)(?!_?(?:FILE|PATH|DIR|URL)\b)[A-Z0-9_]*\s*[=:]\s*)(\"[^\"]*\"|\'[^\']*\'|[^\s\"\']+)'), r'\1[REDACTED]'),
+]
+
+def redact(text):
+    if not text:
+        return text
+    for pattern, repl in _RULES:
+        text = pattern.sub(repl, text)
+    return text
+
 def debug(msg):
     try:
         with open(debug_log, 'a') as f:
-            f.write(datetime.datetime.now().strftime('%H:%M:%S') + ' ' + msg + '\n')
+            f.write(datetime.datetime.now().strftime('%H:%M:%S') + ' ' + redact(msg) + '\n')
     except Exception:
         pass
 
@@ -86,9 +105,11 @@ if not output:
           + ' repr=' + tr_repr)
     sys.exit(0)
 
-debug('OK cmd=' + command[:80] + ' out_len=' + str(len(output)))
+debug('OK cmd=' + redact(command)[:80] + ' out_len=' + str(len(output)))
 
-preview = output[:200] + ('...' if len(output) > 200 else '')
+# Redacted before it is cut, so a secret straddling the cut is still recognised (a private key that
+# runs past it is caught by its BEGIN line alone).
+preview = redact(output[:1000])[:200] + ('...' if len(output) > 200 else '')
 
 # Detect error signals in the first 500 chars of output
 _check = output[:500].lower()
@@ -109,7 +130,7 @@ event = {
     'ts':             datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
     'session_id':     session_id,
     'tool':           tool_name,
-    'command':        command[:500],
+    'command':        redact(command)[:500],
     'output_preview': preview,
     'exit_code_hint': exit_code_hint,
 }
