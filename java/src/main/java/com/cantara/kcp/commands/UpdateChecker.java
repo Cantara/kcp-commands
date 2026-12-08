@@ -27,14 +27,28 @@ public class UpdateChecker {
     static final         String   CMD_JAR  = "kcp-commands-daemon.jar";
     static final         String   MEM_JAR  = "kcp-memory-daemon.jar";
     private static final Path     KCP_DIR  = Path.of(System.getProperty("user.home"), ".kcp");
-    private static final Path     CACHE    = KCP_DIR.resolve("last-update-check");
     private static final Duration INTERVAL = Duration.ofHours(24);
+    /** After a check that could not reach GitHub for one of the repos: ask again this soon, not in 24h. */
+    static final         Duration RETRY    = Duration.ofHours(1);
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient   http   = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
+    private final Path CACHE;
+    private final java.util.function.Function<String, String> fetch;
+
+    public UpdateChecker() {
+        this.CACHE = KCP_DIR.resolve("last-update-check");
+        this.fetch = this::fetchLatestTag;
+    }
+
+    /** For tests: another cache file, and a fetch that returns a bare version or null (unreachable). */
+    UpdateChecker(Path cache, java.util.function.Function<String, String> fetch) {
+        this.CACHE = cache;
+        this.fetch = fetch;
+    }
 
     public record Versions(
         String currentCommands, String latestCommands,
@@ -81,12 +95,33 @@ public class UpdateChecker {
 
     /** Force fresh GitHub API check, ignoring the 24h rate limit. */
     public Versions checkNow(String currentCmd, String currentMem) {
-        String latestCmd = fetchLatestTag(CMD_REPO);
-        String latestMem = fetchLatestTag(MEM_REPO);
-        String resolvedCmd = latestCmd != null ? latestCmd : currentCmd;
-        String resolvedMem = latestMem != null ? latestMem : currentMem;
-        writeCache(resolvedCmd, resolvedMem);
+        String latestCmd = fetch.apply(CMD_REPO);
+        String latestMem = fetch.apply(MEM_REPO);
+        // A fetch that failed (offline, GitHub's unauthenticated rate limit) must not read as "up to
+        // date". It used to put the INSTALLED version in the cache as the latest, and the 24h window
+        // then hid a real release for a day. Now it keeps what an earlier successful check found
+        // (null when there is none: unknown), and the next check comes after RETRY, not INTERVAL.
+        JsonNode old = readCache();
+        String resolvedCmd = latestCmd != null ? latestCmd : cachedValue(old, "latestCommands");
+        String resolvedMem = latestMem != null ? latestMem : cachedValue(old, "latestMemory");
+        Instant now = Instant.now();
+        Instant checkedAt = latestCmd != null && latestMem != null ? now : now.minus(INTERVAL).plus(RETRY);
+        writeCache(resolvedCmd, resolvedMem, checkedAt);
         return new Versions(currentCmd, resolvedCmd, currentMem, resolvedMem);
+    }
+
+    private JsonNode readCache() {
+        try {
+            return Files.exists(CACHE) ? mapper.readTree(CACHE.toFile()) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String cachedValue(JsonNode cache, String field) {
+        if (cache == null) return null;
+        String v = cache.path(field).asText("");
+        return v.isEmpty() ? null : v;
     }
 
     /** Download a JAR to ~/.kcp/ using .tmp staging and .bak for rollback. */
@@ -138,13 +173,14 @@ public class UpdateChecker {
         }
     }
 
-    private void writeCache(String latestCmd, String latestMem) {
+    /** An unknown latest (null) is left out of the file rather than written as a version. */
+    private void writeCache(String latestCmd, String latestMem, Instant checkedAt) {
         try {
-            Files.createDirectories(KCP_DIR);
+            if (CACHE.getParent() != null) Files.createDirectories(CACHE.getParent());
             ObjectNode n = mapper.createObjectNode();
-            n.put("checkedAt",      Instant.now().toString());
-            n.put("latestCommands", latestCmd);
-            n.put("latestMemory",   latestMem);
+            n.put("checkedAt",      checkedAt.toString());
+            if (latestCmd != null) n.put("latestCommands", latestCmd);
+            if (latestMem != null) n.put("latestMemory",   latestMem);
             mapper.writeValue(CACHE.toFile(), n);
         } catch (Exception e) {
             LOG.fine("Cache write failed: " + e.getMessage());
