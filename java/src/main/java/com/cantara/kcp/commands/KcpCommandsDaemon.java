@@ -159,15 +159,24 @@ public class KcpCommandsDaemon {
         System.out.println("Checking for updates...");
         UpdateChecker.Versions v = checker.checkNow(VERSION, currentMem);
 
+        // A latest of null means GitHub could not be asked and no earlier check knew: say so, never
+        // "up to date" (that is what a failed check used to look like).
         System.out.printf("  kcp-commands  installed: %-10s  latest: %-10s  %s%n",
-                v.currentCommands(), v.latestCommands(),
-                v.commandsOutdated() ? "<-- UPDATE AVAILABLE" : "up to date");
+                v.currentCommands(), v.latestCommands() == null ? "unknown" : v.latestCommands(),
+                v.commandsOutdated() ? "<-- UPDATE AVAILABLE"
+                        : v.latestCommands() == null ? "could not check (GitHub unreachable)" : "up to date");
         System.out.printf("  kcp-memory    installed: %-10s  latest: %-10s  %s%n",
-                v.currentMemory(), v.latestMemory(),
-                v.memoryOutdated() ? "<-- UPDATE AVAILABLE" : "up to date");
+                v.currentMemory(), v.latestMemory() == null ? "unknown" : v.latestMemory(),
+                v.memoryOutdated() ? "<-- UPDATE AVAILABLE"
+                        : v.latestMemory() == null ? "could not check (GitHub unreachable)" : "up to date");
         System.out.println();
 
         if (!v.anyOutdated()) {
+            if (v.latestCommands() == null || v.latestMemory() == null) {
+                System.out.println("Could not check everything: try again later.");
+                if (!doDownload) System.exit(2); // 2 = could not tell (1 = update available)
+                return;
+            }
             System.out.println("Everything up to date.");
             return;
         }
