@@ -51,7 +51,8 @@ public class EventLogger {
                 event.put("project_dir", projectDir != null ? projectDir : "");
                 event.put("tool",        "Bash");
 
-                String cmd = command != null ? command : "";
+                // Redacted before it is cut, so a secret straddling the cut is still recognised.
+                String cmd = command != null ? Redactor.redact(command) : "";
                 if (cmd.length() > MAX_COMMAND_LENGTH) cmd = cmd.substring(0, MAX_COMMAND_LENGTH);
                 event.put("command", cmd);
 
