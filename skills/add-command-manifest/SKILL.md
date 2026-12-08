@@ -27,6 +27,10 @@ TypeScript resolver, and the 292 files currently in `commands/`.
    - `output_schema` only if the command is genuinely noisy: `enable_filter: true`,
      `noise_patterns` (list of `pattern`/`reason`), `max_lines`, `truncation_message`
      (use the literal `{remaining}` placeholder — it's substituted at filter time)
+   - and `exit_status_matters: true` if callers rely on its exit status (a build, a test run,
+     a linter, a package manager, `grep`/`diff`-like tools): the filter's exit status would
+     replace the command's, so such a command is never filtered
+     (see `HookHandlerExitStatusTest`)
 3. **(bash)** Build and smoke-test: `./bin/test-build.sh` from the repo root. This builds
    both backends, starts the daemon on `:7734`, and round-trips an inject + a suppress
    case — it's the fastest way to catch a YAML shape error without hand-crafting a curl.

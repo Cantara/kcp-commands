@@ -73,7 +73,7 @@ units:
       ]
     content_hash:
       algorithm: sha256
-      value: "f446a2cb6664c6331bceb4fc279f3953320e095c488432c8e3f2b1d53be19050"
+      value: "da8719b4181c30a6865765bb92b6781e46b24d0a89cf68bd610ee45f2f10949c"
 
   - id: benchmark-results
     path: docs/benchmark-results.md
@@ -168,7 +168,7 @@ units:
       capabilities: [ ]
     content_hash:
       algorithm: sha256
-      value: "2391e6a9861025edebc3a6da5b357ab8263301313e562dc9e22fda369b9c75ff"
+      value: "da60ab9e242cb5c73d970804f576f1e970ab3a24f63e638d00cae6a7d6cb56f0"
 
   - id: cut-a-release-skill
     path: skills/cut-a-release/SKILL.md
