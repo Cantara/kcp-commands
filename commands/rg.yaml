@@ -44,6 +44,7 @@ syntax:
 
 output_schema:
   enable_filter: true
+  exit_status_matters: true   # a failure must not read as success: never piped through kcp-filter
   noise_patterns: []
   max_lines: 100
   truncation_message: "... {remaining} more matches. Add -l to list files only."

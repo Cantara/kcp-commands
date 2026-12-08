@@ -64,4 +64,5 @@ syntax:
 
 output_schema:
   enable_filter: true
+  exit_status_matters: true   # a failure must not read as success: never piped through kcp-filter
   filter_field: "column name or WHERE clause"

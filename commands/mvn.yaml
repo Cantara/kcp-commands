@@ -42,6 +42,7 @@ syntax:
 
 output_schema:
   enable_filter: true
+  exit_status_matters: true   # a failure must not read as success: never piped through kcp-filter
   noise_patterns:
     - pattern: "^\\[INFO\\] Scanning for projects"
       reason: "Boilerplate startup"
