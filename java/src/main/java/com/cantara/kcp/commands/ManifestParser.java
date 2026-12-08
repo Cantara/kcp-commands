@@ -74,7 +74,11 @@ public class ManifestParser {
                     )).toList();
         }
 
-        return new OutputSchema(enableFilter, noisePatterns, maxLines, truncMsg);
+        // Absent = this manifest does not say; HookHandler then asks the bundled one (exitStatusMatters there).
+        Boolean exitStatusMatters = m.containsKey("exit_status_matters")
+                ? Boolean.TRUE.equals(m.get("exit_status_matters")) : null;
+
+        return new OutputSchema(enableFilter, noisePatterns, maxLines, truncMsg, exitStatusMatters);
     }
 
     private static String required(Map<String, Object> data, String key) {

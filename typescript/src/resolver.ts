@@ -47,6 +47,20 @@ export function resolveManifest(key: string): CommandManifest | null {
 }
 
 /**
+ * The bundled (primed) manifest for a key, ignoring project and user overrides. Null if none.
+ * A user-level copy written before a bundled field existed lacks it; this is where it is still found.
+ */
+export function resolveBundled(key: string): CommandManifest | null {
+  const path = join(PRIMED_DIR, `${key.replace(/^\.\//, '')}.yaml`);
+  if (!existsSync(path)) return null;
+  try {
+    return parseManifest(path);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Build the manifest lookup key from a parsed command.
  * "git" + "log" → "git-log"
  * "ls" + undefined → "ls"

@@ -87,13 +87,10 @@ class HookHandlerSuppressionTest {
     }
 
     @Test
-    void suppressed_grep_returns_200_filter_only() throws Exception {
-        // grep has enableFilter: true → filter-only path
-        HttpResponse<String> resp = postHookFull("grep -rn pattern .");
-        assertEquals(200, resp.statusCode(), "grep should get filter-only wrapping → 200");
-        var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(resp.body());
-        assertTrue(body.path("hookSpecificOutput").path("updatedInput").path("command").asText().contains("kcp-filter grep "),
-                "command should be piped through kcp-filter grep");
+    void suppressed_grep_is_not_filtered_because_its_exit_status_matters() throws Exception {
+        // grep used to get filter-only wrapping here; its exit status (1 = no match) matters, so it no
+        // longer does (HookHandlerExitStatusTest). ps above still shows the filter-only path.
+        assertEquals(204, postHookFull("grep -rn pattern .").statusCode(), "grep: no context, no filter");
     }
 
     @Test

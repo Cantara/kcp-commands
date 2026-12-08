@@ -16,6 +16,8 @@ export interface NoisePattern {
 
 export interface OutputSchema {
   enable_filter: boolean;
+  /** The caller relies on the exit status: never piped through kcp-filter. Unset = this manifest does not say. */
+  exit_status_matters?: boolean;
   noise_patterns?: NoisePattern[];
   max_lines?: number;
   truncation_message?: string;

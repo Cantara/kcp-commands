@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { resolveManifest, buildKey } from './resolver.js';
+import { resolveManifest, resolveBundled, buildKey } from './resolver.js';
 import { generateManifest } from './generator.js';
 import type { CommandManifest } from './model.js';
 
@@ -128,6 +128,24 @@ export async function runHook(): Promise<void> {
   process.exit(0);
 }
 
+/**
+ * Does the caller rely on this command's exit status? Then its output is not filtered: in
+ * "cmd | kcp-filter …" the shell reports the filter's status, so a failing build, test run or a grep
+ * with no match would read as success. Keeping the status needs a wrapper ("set -o pipefail; …"),
+ * which adds a command part the user's permission rules must allow. Same rule as the Java daemon
+ * (HookHandler.exitStatusMatters): the first manifest that says decides; a copy that does not say
+ * falls back to the bundled manifest for the key; unsaid everywhere = false.
+ */
+export function exitStatusMatters(
+  manifest: CommandManifest,
+  key: string,
+  bundledOf: (key: string) => CommandManifest | null = resolveBundled,
+): boolean {
+  const said = manifest.output_schema?.exit_status_matters;
+  if (typeof said === 'boolean') return said;
+  return bundledOf(key)?.output_schema?.exit_status_matters === true;
+}
+
 /** The filter command the installer puts in place: ~/.kcp/kcp-filter. */
 export function defaultFilterCommand(): string {
   return join(homedir(), '.kcp', 'kcp-filter');
@@ -147,6 +165,7 @@ export function buildHookOutput(
   manifest: CommandManifest,
   filterCommand: string = defaultFilterCommand(),
   port = 7734,
+  bundledOf: (key: string) => CommandManifest | null = resolveBundled,
 ): { hookSpecificOutput: Record<string, unknown> } {
   const out: Record<string, unknown> = {
     hookEventName: 'PreToolUse',
@@ -156,7 +175,8 @@ export function buildHookOutput(
   // Phase B: pipe through kcp-filter for large-output commands
   const schema = manifest.output_schema;
   // Only when the filter is installed: piping into a missing command would lose the output.
-  if (schema?.enable_filter && isFilterable(command) && !/\s/.test(filterCommand) && existsSync(filterCommand)) {
+  if (schema?.enable_filter && isFilterable(command) && !exitStatusMatters(manifest, key, bundledOf)
+      && !/\s/.test(filterCommand) && existsSync(filterCommand)) {
     out['updatedInput'] = { command: `${command} | ${filterCommand} ${key} ${port}` };
   }
 

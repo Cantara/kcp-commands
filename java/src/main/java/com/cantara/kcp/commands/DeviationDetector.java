@@ -161,6 +161,7 @@ public class DeviationDetector {
         // output_schema block with updated max_lines
         Map<String, Object> schemaMap = new LinkedHashMap<>();
         schemaMap.put("enable_filter", true);
+        if (oldSchema.exitStatusMatters() != null) schemaMap.put("exit_status_matters", oldSchema.exitStatusMatters());
 
         if (oldSchema.noisePatterns() != null && !oldSchema.noisePatterns().isEmpty()) {
             List<Map<String, Object>> patterns = oldSchema.noisePatterns().stream().map(np -> {
