@@ -81,6 +81,27 @@ public class HookHandler implements HttpHandler {
         return command + " | " + filterCommand + " " + key + " " + port;
     }
 
+    /**
+     * Does the caller rely on this command's exit status? Then its output is not filtered.
+     *
+     * In "cmd | kcp-filter …" the shell reports the filter's exit status, not the command's, so a
+     * failing build, test run or grep with no match would read as a success. Keeping the status needs
+     * a wrapper ("set -o pipefail; …"), and any wrapper adds a command part the user's permission
+     * rules must allow, which brings back the prompts kcp-filter exists to avoid. So a command whose
+     * status matters is left alone: it loses the trimming, never the truth about whether it worked.
+     *
+     * The first manifest that says so (output_schema.exit_status_matters) decides. A project or
+     * user-level copy that does not say falls back to the bundled manifest for the same key, because
+     * copies written before the field existed (e.g. by DeviationDetector) lack it. Unsaid = false.
+     */
+    boolean exitStatusMatters(CommandManifest manifest, String key) {
+        var schema = manifest.outputSchema();
+        if (schema != null && schema.exitStatusMatters() != null) return schema.exitStatusMatters();
+        CommandManifest bundled = resolver.resolveBundled(key);
+        return bundled != null && bundled.outputSchema() != null
+                && Boolean.TRUE.equals(bundled.outputSchema().exitStatusMatters());
+    }
+
     @Override
     public void handle(HttpExchange exchange) throws IOException {
         if (!"POST".equals(exchange.getRequestMethod())) {
@@ -132,10 +153,10 @@ public class HookHandler implements HttpHandler {
                 // Note: never call generator.generate() for suppressed commands
                 if (filterManifest != null) {
                     var schema = filterManifest.outputSchema();
-                    if (schema != null && schema.enableFilter()) {
-                        String resolvedKey = filterManifest.subcommand() != null
-                                ? filterManifest.command() + "-" + filterManifest.subcommand()
-                                : filterManifest.command();
+                    String resolvedKey = filterManifest.subcommand() != null
+                            ? filterManifest.command() + "-" + filterManifest.subcommand()
+                            : filterManifest.command();
+                    if (schema != null && schema.enableFilter() && !exitStatusMatters(filterManifest, resolvedKey)) {
                         String manifestVersion = resolver.resolveHash(parsed.key());
                         if (manifestVersion == null && parsed.subcommand() != null) {
                             manifestVersion = resolver.resolveHash(parsed.cmd());
@@ -204,10 +225,11 @@ public class HookHandler implements HttpHandler {
         // parsed.key(), because the compound-to-simple fallback may have resolved a simpler key.
         // e.g. "ps aux" → parsed.key()="ps-aux" but manifest.command()="ps", subcommand=null → "ps"
         var schema = manifest.outputSchema();
-        if (schema != null && schema.enableFilter() && CommandParser.isFilterable(command)) {
-            String resolvedKey = manifest.subcommand() != null
-                    ? manifest.command() + "-" + manifest.subcommand()
-                    : manifest.command();
+        String resolvedKey = manifest.subcommand() != null
+                ? manifest.command() + "-" + manifest.subcommand()
+                : manifest.command();
+        if (schema != null && schema.enableFilter() && CommandParser.isFilterable(command)
+                && !exitStatusMatters(manifest, resolvedKey)) {
             String wrapped = filtered(command, resolvedKey);
             if (wrapped != null) {
                 ObjectNode updatedInput = mapper.createObjectNode();

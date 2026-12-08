@@ -34,6 +34,15 @@ public class ManifestResolver {
     }
 
     /**
+     * The bundled (primed) manifest for a key, ignoring project and user overrides. Null if none.
+     * A user-level copy written before a bundled field existed lacks it; this is where it is still found.
+     */
+    public CommandManifest resolveBundled(String key) {
+        if (key == null) return null;
+        return primedCache.get(key.startsWith("./") ? key.substring(2) : key);
+    }
+
+    /**
      * Resolve a manifest by key (e.g. "ls", "git-log", "docker-ps").
      * Returns null if no manifest found at any level.
      */

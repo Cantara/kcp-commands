@@ -351,7 +351,9 @@ Full methodology and raw numbers: [docs/benchmark-results.md](docs/benchmark-res
 
 **Dev workflow** — `pre-commit` · `gh codespace`
 
-Phase B output filtering is enabled on the high-noise commands: `ps`, `find`, `top`, `df`, `du`, `grep`, `journalctl`, `systemctl`, `lsof`, `netstat`, `ss`, `rsync`, `npm`, `yarn`, `pnpm`, `pip`, `brew`, `apt`, `yum`, `mvn`, `gradle`, `cargo`, `go test`, `make`, `docker ps`, `docker images`, `docker logs`, `docker build`, `docker compose`, `kubectl get`, `kubectl logs`, `kubectl describe`, `aws`, `gcloud`, `az`, `terraform`, `dig`, `openssl`, `dir`, `tasklist`, `nmap`, `ansible-playbook`, `conda`, `sbt`, `vmstat`, `dstat`, `iotop`, `strace`, `iostat`, `psql`, `mysql`, `ffmpeg`, `pytest`, `cmake`, `rclone`, `eksctl`, `packer`, `dbt`, `duckdb`.
+Phase B output filtering is enabled on high-noise commands whose output says what happened: `ps`, `find`, `top`, `df`, `du`, `journalctl`, `systemctl`, `netstat`, `ss`, `docker ps`, `docker images`, `docker logs`, `kubectl get`, `kubectl logs`, `kubectl describe`, `git log`, `git status`, `git diff`, `gh pr`, `gh issue`, `dig`, `dir`, `tasklist`, `nmap`, `iostat`, and others.
+
+It is deliberately **not** applied to commands whose exit status the caller relies on, even when they are noisy: builds and tests (`mvn`, `gradle`, `cargo`, `go test`, `make`, `pytest`, `jest`, `npm`…), linters, package managers, IaC and cloud CLIs (`terraform`, `aws`, `gcloud`…), and `grep`, `rg`, `diff`, `rsync`. In `cmd | kcp-filter` the shell reports the filter's exit status, so a failed build or a grep with no match would read as success. Those manifests say `exit_status_matters: true` (see below).
 
 ### Auto-generated manifests
 
@@ -386,6 +388,7 @@ syntax:                               # ── Phase A: injected before executio
 
 output_schema:                        # ── Phase B: applied after execution ──
   enable_filter: true
+  exit_status_matters: true           # a failure must not read as success: never piped through the filter
   noise_patterns:
     - pattern: "^\\[INFO\\] Scanning for projects"
       reason: "Boilerplate startup line"
@@ -400,6 +403,8 @@ output_schema:                        # ── Phase B: applied after execution 
 **`syntax`** drives Phase A. The hook formats `key_flags` (up to 5) and `preferred_invocations` (up to 3) into a compact context block injected before execution.
 
 **`output_schema`** drives Phase B. When `enable_filter: true`, the command's stdout is piped through a filter that removes lines matching `noise_patterns` (regexes) and truncates beyond `max_lines`. The `{remaining}` placeholder in `truncation_message` is replaced with the count of omitted lines.
+
+`exit_status_matters: true` turns that off for a command whose exit status the caller relies on (a build, a test run, `grep`): the filter's own exit status would replace the command's, so a failure would read as success. Such a command keeps its Phase A context and runs unfiltered. A project or user-level manifest that does not set the field takes it from the bundled manifest for the same command; setting it in an override (`true` or `false`) wins either way.
 
 ---
 

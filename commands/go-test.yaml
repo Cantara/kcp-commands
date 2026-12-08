@@ -41,6 +41,7 @@ syntax:
 
 output_schema:
   enable_filter: true
+  exit_status_matters: true   # a failure must not read as success: never piped through kcp-filter
   noise_patterns:
     - pattern: "^\\?\\s+\\S+\\s+\\[no test files\\]"
       reason: "Packages with no tests — usually not interesting"

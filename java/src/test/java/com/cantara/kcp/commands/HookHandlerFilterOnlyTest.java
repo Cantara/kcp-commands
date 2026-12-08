@@ -93,7 +93,8 @@ class HookHandlerFilterOnlyTest {
 
     @Test
     void filter_only_response_leaves_permission_to_the_user() throws Exception {
-        var resp = post("grep -rn TODO .");
+        // find, not grep: grep's exit status matters, so it is no longer filtered (HookHandlerExitStatusTest).
+        var resp = post("find . -name '*.java'");
         assertEquals(200, resp.statusCode());
         var hookOut = mapper.readTree(resp.body()).path("hookSpecificOutput");
         assertTrue(hookOut.path("permissionDecision").isMissingNode(),

@@ -76,10 +76,11 @@ class HookHandlerPermissionTest {
 
     @Test
     void filtered_command_pipes_into_kcp_filter_without_a_decision() throws Exception {
-        JsonNode out = hookOutput("diff a.txt b.txt");
+        // journalctl, not diff: diff's exit status (1 = they differ) matters, so it is no longer filtered.
+        JsonNode out = hookOutput("journalctl -u sshd");
         assertTrue(out.path("permissionDecision").isMissingNode());
         String cmd = out.path("updatedInput").path("command").asText();
-        assertEquals("diff a.txt b.txt | " + defaultFilter + " diff " + port, cmd);
+        assertEquals("journalctl -u sshd | " + defaultFilter + " journalctl " + port, cmd);
         assertFalse(cmd.contains("curl"), "the rewrite must not need a broad curl permission");
     }
 
